@@ -18,6 +18,10 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("simplify", true)
         set(v) = sp.edit { putBoolean("simplify", v) }
 
+    var videoRate: Float
+        get() = sp.getFloat("videoRate", 1f)
+        set(v) = sp.edit { putFloat("videoRate", v) }
+
     /** ログイン情報を変更するたびに増やし、自動ログインの停止状態を解除するのに使う */
     val credVersion: Int get() = sp.getInt("credVersion", 0)
     fun bumpCredVersion() = sp.edit { putInt("credVersion", credVersion + 1) }

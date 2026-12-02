@@ -3,24 +3,33 @@ package jp.wasemoo.app
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import org.json.JSONObject
 
@@ -34,6 +43,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: AppPrefs
     private lateinit var creds: CredentialStore
     private lateinit var downloads: Downloads
+    private lateinit var video: VideoController
+    private lateinit var fullscreenContainer: FrameLayout
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private val guard = LoginGuard()
 
     @Volatile private var webAtTop = true
@@ -67,6 +80,19 @@ class MainActivity : AppCompatActivity() {
         swipe = findViewById(R.id.swipe)
         progress = findViewById(R.id.progress)
         bottomNav = findViewById(R.id.bottom_nav)
+        fullscreenContainer = findViewById(R.id.fullscreen_container)
+
+        video = VideoController(
+            activity = this,
+            webView = webView,
+            overlay = findViewById(R.id.video_controls),
+            speedButton = findViewById<MaterialButton>(R.id.video_speed),
+            fullscreenButton = findViewById<MaterialButton>(R.id.video_fullscreen),
+            saveButton = findViewById<MaterialButton>(R.id.video_save),
+            prefs = prefs,
+            downloads = downloads,
+            setImmersive = ::setImmersive,
+        )
 
         deadlines = DeadlinesController(
             root = findViewById(R.id.deadlines),
@@ -117,6 +143,7 @@ class MainActivity : AppCompatActivity() {
             userAgentString = userAgentString.replace("; wv", "")
         }
         webView.addJavascriptInterface(Bridge(), "WaseMoo")
+        video.install()
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -144,6 +171,12 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 webAtTop = true
+                video.onPageStarted()
+            }
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                video.onRequest(request.url)
+                return null
             }
 
             override fun onPageCommitVisible(view: WebView, url: String) {
@@ -171,7 +204,26 @@ class MainActivity : AppCompatActivity() {
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 progress.setProgressCompat(newProgress, true)
-                progress.isVisible = newProgress < 100
+                progress.isVisible = newProgress < 100 && bottomNav.isVisible
+            }
+
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (customView != null) {
+                    callback.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customViewCallback = callback
+                fullscreenContainer.addView(
+                    view,
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                )
+                fullscreenContainer.isVisible = true
+                setImmersive(true)
+            }
+
+            override fun onHideCustomView() {
+                hideCustomView()
             }
 
             override fun onShowFileChooser(
@@ -224,6 +276,8 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    customView != null -> hideCustomView()
+                    video.pseudoFullscreen -> video.setPseudoFullscreen(false)
                     deadlines.isShown -> showWeb(R.id.nav_home)
                     webView.canGoBack() -> webView.goBack()
                     else -> moveTaskToBack(true)
@@ -236,13 +290,45 @@ class MainActivity : AppCompatActivity() {
     private fun showWeb(checkId: Int? = null) {
         findViewById<android.view.View>(R.id.deadlines).isVisible = false
         swipe.isVisible = true
+        video.setPageShown(true)
         checkId?.let { bottomNav.menu.findItem(it).isChecked = true }
     }
 
     private fun showDeadlines() {
         swipe.isVisible = false
+        video.setPageShown(false)
         findViewById<android.view.View>(R.id.deadlines).isVisible = true
         deadlines.loadIfStale()
+    }
+
+    private fun hideCustomView() {
+        val v = customView ?: return
+        fullscreenContainer.removeView(v)
+        fullscreenContainer.isVisible = false
+        customView = null
+        customViewCallback?.onCustomViewHidden()
+        customViewCallback = null
+        if (!video.pseudoFullscreen) setImmersive(false)
+    }
+
+    /** 動画の全画面: システムバーと下部タブを隠し、横向きにする */
+    private fun setImmersive(on: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            bottomNav.isVisible = false
+            progress.isVisible = false
+            swipe.isEnabled = false
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            bottomNav.isVisible = true
+            swipe.isEnabled = true
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
     }
 
     private fun showLoginNeeded() {

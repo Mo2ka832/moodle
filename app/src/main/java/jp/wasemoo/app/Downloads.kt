@@ -39,12 +39,20 @@ class Downloads(private val activity: Activity) {
         try { activity.unregisterReceiver(receiver) } catch (_: IllegalArgumentException) {}
     }
 
-    fun start(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+    fun start(
+        url: String,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?,
+        fileNameOverride: String? = null,
+        referer: String? = null,
+        openWhenDone: Boolean = true,
+    ) {
         if (!url.startsWith("http")) {
             toast("このファイルはダウンロードできません")
             return
         }
-        val name = fileName(url, contentDisposition)
+        val name = fileNameOverride?.let { sanitize(it) } ?: fileName(url, contentDisposition)
         val mime = mimeType?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
             ?: "application/octet-stream"
@@ -52,12 +60,14 @@ class Downloads(private val activity: Activity) {
             val req = DownloadManager.Request(Uri.parse(url)).apply {
                 CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
                 userAgent?.let { addRequestHeader("User-Agent", it) }
+                referer?.let { addRequestHeader("Referer", it) }
                 setMimeType(mime)
                 setTitle(name)
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "WaseMoo/$name")
             }
-            pending += dm.enqueue(req)
+            val id = dm.enqueue(req)
+            if (openWhenDone) pending += id
             toast("ダウンロード中: $name")
         } catch (e: Exception) {
             toast("ダウンロードに失敗しました: ${e.message}")
@@ -106,8 +116,10 @@ class Downloads(private val activity: Activity) {
                 val path = Uri.parse(url).path.orEmpty()
                 name = runCatching { URLDecoder.decode(path.substringAfterLast('/'), "UTF-8") }.getOrNull()
             }
-            val cleaned = name.orEmpty().replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
-            return cleaned.ifBlank { "download" }
+            return sanitize(name.orEmpty())
         }
+
+        fun sanitize(name: String): String =
+            name.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim().take(120).ifBlank { "download" }
     }
 }
