@@ -91,7 +91,7 @@ class MainActivity : AppCompatActivity() {
             saveButton = findViewById<MaterialButton>(R.id.video_save),
             prefs = prefs,
             downloads = downloads,
-            setImmersive = ::setImmersive,
+            setImmersive = ::setVideoFullscreen,
         )
 
         deadlines = DeadlinesController(
@@ -219,7 +219,7 @@ class MainActivity : AppCompatActivity() {
                     FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
                 )
                 fullscreenContainer.isVisible = true
-                setImmersive(true)
+                setVideoFullscreen(true)
             }
 
             override fun onHideCustomView() {
@@ -308,11 +308,11 @@ class MainActivity : AppCompatActivity() {
         customView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
-        if (!video.pseudoFullscreen) setImmersive(false)
+        if (!video.pseudoFullscreen) setVideoFullscreen(false)
     }
 
     /** 動画の全画面: システムバーと下部タブを隠し、横向きにする */
-    private fun setImmersive(on: Boolean) {
+    private fun setVideoFullscreen(on: Boolean) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
