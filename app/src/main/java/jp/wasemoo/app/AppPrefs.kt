@@ -18,6 +18,10 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("simplify", true)
         set(v) = sp.edit { putBoolean("simplify", v) }
 
+    var autoWatch: Boolean
+        get() = sp.getBoolean("autoWatch", false)
+        set(v) = sp.edit { putBoolean("autoWatch", v) }
+
     var videoRate: Float
         get() = sp.getFloat("videoRate", 1f)
         set(v) = sp.edit { putFloat("videoRate", v) }

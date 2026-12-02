@@ -66,6 +66,16 @@ object MoodleApi {
         return out.sortedBy { it.timesort }
     }
 
+    /** 任意の AJAX 関数を呼び、data 部分（JSONObject / JSONArray / String など）を返す */
+    fun callData(sesskey: String, userAgent: String, method: String, args: JSONObject): Any? {
+        val t = call(sesskey, userAgent, method, args).trim()
+        if (t.startsWith("{")) throwError(JSONObject(t))
+        if (!t.startsWith("[")) throw MoodleAuthException("ログインが必要です")
+        val first = JSONArray(t).getJSONObject(0)
+        if (first.optBoolean("error")) throwError(first.optJSONObject("exception") ?: first)
+        return first.opt("data")
+    }
+
     private fun call(sesskey: String, userAgent: String, method: String, args: JSONObject): String {
         val body = JSONArray().put(
             JSONObject().put("index", 0).put("methodname", method).put("args", args)

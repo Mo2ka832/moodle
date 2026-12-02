@@ -1,6 +1,13 @@
 package jp.wasemoo.app
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.widget.TextView
@@ -18,6 +25,8 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var prefs: AppPrefs
     private lateinit var creds: CredentialStore
+    private lateinit var autoWatchSwitch: MaterialSwitch
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,6 +102,63 @@ class SettingsActivity : AppCompatActivity() {
                     prefs.requestReload()
                     toast("ログアウトしました")
                 }
+                .setNegativeButton("キャンセル", null)
+                .show()
+        }
+
+        val store = AutoWatchStore(this)
+        autoWatchSwitch = findViewById(R.id.auto_watch)
+        autoWatchSwitch.isChecked = prefs.autoWatch
+        autoWatchSwitch.setOnCheckedChangeListener { _, checked ->
+            if (checked && !Settings.canDrawOverlays(this)) {
+                autoWatchSwitch.isChecked = false
+                MaterialAlertDialogBuilder(this)
+                    .setTitle("許可が必要です")
+                    .setMessage("自動視聴の小窓を表示するため、次の画面で「他のアプリの上に重ねて表示」をオンにしてください。戻ってきたらもう一度スイッチをオンにしてください。")
+                    .setPositiveButton("設定を開く") { _, _ ->
+                        startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                        )
+                    }
+                    .setNegativeButton("キャンセル", null)
+                    .show()
+                return@setOnCheckedChangeListener
+            }
+            if (checked && Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            if (checked && !creds.hasCredentials()) toast("ID・パスワードを保存しておくと、ログインが切れても自動で再ログインします")
+            prefs.autoWatch = checked
+            AutoWatchScheduler.apply(this)
+        }
+        findViewById<MaterialButton>(R.id.auto_watch_now).setOnClickListener {
+            if (!prefs.autoWatch) {
+                toast("先に「自動視聴を有効にする」をオンにしてください")
+                return@setOnClickListener
+            }
+            AutoWatchScheduler.runNow(this)
+            toast("Wi-Fi接続中かつ充電中になると開始します")
+        }
+        findViewById<MaterialButton>(R.id.auto_watch_log).setOnClickListener {
+            val tv = TextView(this).apply {
+                text = store.logText()
+                setTextIsSelectable(true)
+                textSize = 12f
+                setPadding(48, 24, 48, 24)
+            }
+            val scroll = android.widget.ScrollView(this).apply {
+                addView(tv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                post { fullScroll(android.view.View.FOCUS_DOWN) }
+            }
+            MaterialAlertDialogBuilder(this)
+                .setTitle("自動視聴のログ")
+                .setView(scroll)
+                .setPositiveButton("閉じる", null)
+                .setNeutralButton("ログを消去") { _, _ -> store.clearLog() }
+                .show()
+        }
+        findViewById<MaterialButton>(R.id.auto_watch_reset).setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setMessage("視聴済み・スキップの記録を消去します。未完了の動画は再び自動視聴の対象になります。")
+                .setPositiveButton("リセット") { _, _ -> store.resetHistory(); toast("リセットしました") }
                 .setNegativeButton("キャンセル", null)
                 .show()
         }

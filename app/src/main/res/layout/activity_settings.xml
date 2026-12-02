@@ -120,6 +120,54 @@
                 android:layout_marginTop="24dp"
                 android:layout_marginBottom="16dp" />
 
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="自動視聴"
+                android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Wi-Fi接続中かつ充電中に、未完了の動画（millvi・LearningX）を1本ずつミュートで最後まで再生します。動画の間は10〜60秒のランダムな間隔をあけます。実行中は画面右上に小窓が出て、画面はつけたままになります（ほかのアプリは普通に使えます）。"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?android:attr/textColorSecondary" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/auto_watch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="自動視聴を有効にする" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/auto_watch_now"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="今すぐ実行（Wi-Fi＋充電中なら開始）" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/auto_watch_log"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="自動視聴のログを見る" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/auto_watch_reset"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="視聴済み・スキップの記録をリセット" />
+
+            <com.google.android.material.divider.MaterialDivider
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="16dp" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/logout"
                 style="?attr/materialButtonOutlinedStyle"

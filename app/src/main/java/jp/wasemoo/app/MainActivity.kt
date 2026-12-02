@@ -75,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         creds = CredentialStore(this)
         downloads = Downloads(this).also { it.register() }
         seenCredVersion = prefs.credVersion
+        AutoWatchScheduler.apply(this)
 
         webView = findViewById(R.id.webview)
         swipe = findViewById(R.id.swipe)

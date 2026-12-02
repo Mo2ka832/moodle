@@ -34,6 +34,7 @@ class VideoController(
     private val mediaUrls = LinkedHashSet<String>()
     private var hasVideo = false
     private var rate = prefs.videoRate
+    private val hlsSaver = HlsSaver(activity)
     var pseudoFullscreen = false
         private set
 
@@ -133,7 +134,7 @@ class VideoController(
     private fun save() {
         val urls = synchronized(mediaUrls) { mediaUrls.toList() }
         val files = urls.filter { u -> FILE_EXT.any { Uri.parse(u).path.orEmpty().lowercase().endsWith(it) } }
-        val hls = urls.any { Uri.parse(it).path.orEmpty().lowercase().endsWith(".m3u8") }
+        val hls = urls.firstOrNull { Uri.parse(it).path.orEmpty().lowercase().endsWith(".m3u8") }
         when {
             files.size == 1 -> download(files[0])
             files.size > 1 -> {
@@ -143,16 +144,14 @@ class VideoController(
                     .setItems(labels) { _, i -> download(files[i]) }
                     .show()
             }
-            hls -> toast("この動画はストリーミング形式（HLS）のため、まだ保存に対応していません。一度再生してからもう一度お試しください")
+            hls != null -> hlsSaver.save(hls, pageTitle(), webView.url, webView.settings.userAgentString)
             else -> toast("保存できる動画が見つかりません。一度再生してからもう一度お試しください")
         }
     }
 
     private fun download(url: String) {
         val ext = Uri.parse(url).path.orEmpty().substringAfterLast('.', "mp4").lowercase()
-        // Moodle のタイトルは「活動名 | コース名 | サイト名」形式なのでサイト名を除く
-        val parts = webView.title.orEmpty().split(" | ").filter { it.isNotBlank() }
-        val title = (if (parts.size > 1) parts.dropLast(1) else parts).take(2).joinToString("_").ifBlank { "video" }
+        val title = pageTitle()
         downloads.start(
             url = url,
             userAgent = webView.settings.userAgentString,
@@ -162,6 +161,12 @@ class VideoController(
             referer = webView.url,
             openWhenDone = false,
         )
+    }
+
+    /** Moodle のタイトルは「活動名 | コース名 | サイト名」形式なのでサイト名を除く */
+    private fun pageTitle(): String {
+        val parts = webView.title.orEmpty().split(" | ").filter { it.isNotBlank() }
+        return (if (parts.size > 1) parts.dropLast(1) else parts).take(2).joinToString("_").ifBlank { "video" }
     }
 
     private fun broadcast(msg: JSONObject) {
